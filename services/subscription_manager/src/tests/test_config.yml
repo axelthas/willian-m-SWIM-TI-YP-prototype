@@ -1,0 +1,41 @@
+LOGGING:
+  version: 1
+
+  handlers:
+    console:
+      class: logging.StreamHandler
+      formatter: default
+      level: DEBUG
+
+  formatters:
+    default:
+      format: '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+      class: logging.Formatter
+
+  disable_existing_loggers: false
+
+  root:
+    level: DEBUG
+    handlers: [console]
+
+  loggers:
+    requests:
+      level: INFO
+
+    openapi_spec_validator:
+      level: INFO
+
+    connexion:
+      level: INFO
+
+TESTING: True
+
+SQLALCHEMY_DATABASE_URI: 'postgresql+psycopg2://test:test@localhost:5432/testdb'
+SQLALCHEMY_TRACK_MODIFICATIONS: False  # silence the deprecation warning
+
+BROKER:
+  host: 'localhost:15671'
+  https: True
+  username: 'swim-broker-admin'
+  password: 'swim-secret'
+  cert_path: '/secrets/rabbitmq/ca_certificate.pem'

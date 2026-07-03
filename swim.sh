@@ -20,17 +20,6 @@ is_windows() {
   [[ "${UNAME}" != "Linux" ]] && [[ "${UNAME}" != "Darwin" ]]
 }
 
-fetch_user_config() {
-  if [[ -d ${SWIM_USER_CONFIG_DIR_SRC} ]]
-  then
-    cd "${SWIM_USER_CONFIG_DIR_SRC}" || exit
-    git pull -q --rebase origin master
-  else
-    git clone -q https://github.com/eurocontrol-swim/swim-user-config.git "${SWIM_USER_CONFIG_DIR_SRC}"
-  fi
-  cd "${ROOT_DIR}" || exit
-}
-
 user_config() {
   # check the prompt argument
   if [[ ${1} == '1' ]]
@@ -57,44 +46,6 @@ user_config() {
   while read -r LINE; do export "${LINE}"; done < "${ENV_FILE}"
 
   rm "${ENV_FILE}"
-}
-
-
-prepare_repos() {
-  echo "Preparing Git repositories..."
-  echo -e "============================\n"
-
-  echo -n "Preparing subscription-manager..."
-  if [[ -d ${SUBSCRIPTION_MANAGER_DIR_SRC} ]]
-  then
-    cd "${SUBSCRIPTION_MANAGER_DIR_SRC}" || exit
-    git pull -q --rebase origin master
-  else
-    git clone -q https://github.com/eurocontrol-swim/subscription-manager.git "${SUBSCRIPTION_MANAGER_DIR_SRC}"
-  fi
-  echo "OK"
-
-  echo -n "Preparing swim-adsb..."
-  if [[ -d ${SWIM_ADSB_DIR_SRC} ]]
-  then
-    cd "${SWIM_ADSB_DIR_SRC}" || exit
-    git pull -q --rebase origin master
-  else
-    git clone -q https://github.com/eurocontrol-swim/swim-adsb.git "${SWIM_ADSB_DIR_SRC}"
-  fi
-  echo "OK"
-
-  echo -n "Preparing swim-explorer..."
-  if [[ -d ${SWIM_EXPLORER_DIR_SRC} ]]
-  then
-    cd "${SWIM_EXPLORER_DIR_SRC}" || exit
-    git pull -q --rebase origin master
-  else
-    git clone -q https://github.com/eurocontrol-swim/swim-explorer.git "${SWIM_EXPLORER_DIR_SRC}"
-  fi
-  echo "OK"
-
-  echo -e "\n\n"
 }
 
 data_provision() {
@@ -183,8 +134,6 @@ ACTION=${1}
 
 case ${ACTION} in
   build)
-    # update the repos if they exits othewise clone them
-    prepare_repos
     # build the images
     build
     ;;
@@ -219,8 +168,6 @@ case ${ACTION} in
     status
     ;;
   user_config)
-    # update the swim-user-config repository
-    fetch_user_config
 
     if [[ -n ${2} ]]
     then

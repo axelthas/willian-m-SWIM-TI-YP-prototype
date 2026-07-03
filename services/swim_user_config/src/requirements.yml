@@ -1,0 +1,5 @@
+name: swim-user_config
+dependencies:
+- python
+- pytest
+- pytest-cov
