@@ -1,4 +1,4 @@
-FROM rabbitmq:3-management
+FROM rabbitmq:3.8-management@sha256:4206c16c09a58d0a604668e91227c32f4a222368e796bfb7bf2e0d0d160ef97a
 
 RUN apt-get update --fix-missing && apt-get install -y curl && apt-get install -y python3.7
 

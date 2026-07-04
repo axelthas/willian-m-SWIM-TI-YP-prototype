@@ -20,6 +20,14 @@ services:
       - db-data:/var/lib/postgresql/data
       - ./services/db/postgres/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d/
     command: postgres -c config_file=/etc/postgresql.conf
+    healthcheck:
+      # Check over TCP so the socket-only temp server during initdb does not
+      # report a false "ready"; only the real server (TCP 5432) passes.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     networks:
       - backend
 
@@ -62,8 +70,10 @@ services:
     build: ./services/subscription_manager/src
     container_name: subscription_manager
     depends_on:
-      - db
-      - broker
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_started
     environment:
       - DB_NAME=smdb
       - DB_USER=${DB_USER}
@@ -83,8 +93,10 @@ services:
     build: ./services/subscription_manager/src
     container_name: subscription_manager_provision
     depends_on:
-      - broker
-      - db
+      broker:
+        condition: service_started
+      db:
+        condition: service_healthy
     environment:
       - DB_NAME=smdb
       - SWIM_EXPLORER_BROKER_USER=${SWIM_EXPLORER_BROKER_USER}

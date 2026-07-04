@@ -1,10 +1,10 @@
-FROM continuumio/miniconda3:latest
+FROM continuumio/miniconda3:latest@sha256:a297bed7a4be5d57720fc7b99d700131048ced4205a8e590d514d8d5d000bd6b
 
 LABEL maintainer="SWIM EUROCONTROL <http://www.eurocontrol.int>"
 
 RUN apt-get update -y && apt-get upgrade -y && apt-get install -y \
-    build-essential vim tree netcat pkg-config openssl libssl-dev \
-    libsasl2-2 libsasl2-dev libsasl2-modules libffi-dev python-gevent gunicorn
+    build-essential vim tree netcat-openbsd pkg-config openssl libssl-dev \
+    libsasl2-2 libsasl2-dev libsasl2-modules libffi-dev python3-gevent gunicorn
 
 RUN conda update -n base -c defaults conda
 

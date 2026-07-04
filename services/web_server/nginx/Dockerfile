@@ -1,4 +1,4 @@
-FROM nginx:1.17
+FROM nginx:1.17@sha256:6fff55753e3b34e36e24e37039ee9eae1fe38a6420d8ae16ef37c92d1eb26699
 
 COPY ./secrets/nginx/server_certificate.pem /etc/nginx/ssl/server_certificate.pem
 COPY ./secrets/nginx/server_key.pem /etc/nginx/ssl/server_key.pem

@@ -1,11 +1,12 @@
 pytest
 pytest-cov
 pyyaml
+setuptools<81
 Flask
 gunicorn
-git+https://git@github.com/eurocontrol-swim/subscription-manager-client.git
-git+https://git@github.com/eurocontrol-swim/rest-client.git
-git+https://git@github.com/eurocontrol-swim/swim-qpid-proton.git
-git+https://git@github.com/eurocontrol-swim/pubsub-facades.git
-git+https://git@github.com/eurocontrol-swim/swim-backend.git
+git+https://git@github.com/eurocontrol-swim/subscription-manager-client.git@a6fdc57fa78c956e69f57d434bfd08370ba16063
+git+https://git@github.com/eurocontrol-swim/rest-client.git@f34cbc7b7d97e63d9c9cf48691cc448a88e43f7f
+git+https://git@github.com/eurocontrol-swim/swim-qpid-proton.git@c6c23237d1cff8397964bfa4077bad540c780d79
+git+https://git@github.com/eurocontrol-swim/pubsub-facades.git@9f2c4a5f954e0d5a0a2b6b8ca06ba16763b88078
+git+https://git@github.com/eurocontrol-swim/swim-backend.git@8a703f36f9dcc90e9bc71af07ab8e5bab41e4680
 

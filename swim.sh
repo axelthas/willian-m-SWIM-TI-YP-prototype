@@ -51,21 +51,21 @@ user_config() {
 data_provision() {
   echo "Data provisioning to Subscription Manager..."
   echo -e "============================================\n"
-  docker-compose run subscription-manager-provision
+  docker compose run subscription-manager-provision
   echo ""
 }
 
 start_services() {
   echo "Starting up SWIM..."
   echo -e "===================\n"
-  docker-compose up -d web-server subscription-manager swim-adsb swim-explorer
+  docker compose up -d web-server subscription-manager swim-adsb swim-explorer
   echo ""
 }
 
 stop_services_with_clean() {
   echo "Stopping SWIM..."
   echo -e "================\n"
-  docker-compose down
+  docker compose down
   echo ""
 }
 
@@ -80,7 +80,7 @@ stop_services_with_purge() {
 stop_services() {
   echo "Stopping SWIM..."
   echo -e "================\n"
-  docker-compose stop
+  docker compose stop
   echo ""
 }
 
@@ -101,7 +101,7 @@ build() {
   docker build --no-cache --force-rm -t swim-base.conda -f Dockerfile.conda .
 
   # Build the rest of the images
-  docker-compose build --force-rm
+  docker compose build --force-rm
 
   cd "${ROOT_DIR}" || exit 1
   echo ""

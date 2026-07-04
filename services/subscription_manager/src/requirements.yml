@@ -1,19 +1,21 @@
 name: subscription-manager
 dependencies:
-- python
+- python=3.9
 - pytest
 - pytest-cov
 - Flask
 - Flask-SQLAlchemy
 - SQLAlchemy
 - Werkzeug
+- setuptools<81
 - pip:
+  - swagger-ui-bundle==0.0.9
   - gunicorn
-  - connexion[swagger-ui]
-  - marshmallow
-  - marshmallow-sqlalchemy
+  - connexion[swagger-ui]==2.14.2
+  - marshmallow>3.13,<3.20.0
+  - marshmallow-sqlalchemy>0.28.0, <1.0.0
   - flask-migrate
   - psycopg2-binary
-  - git+https://git@github.com/eurocontrol-swim/rest-client.git
-  - git+https://git@github.com/eurocontrol-swim/broker-rest-client.git
-  - git+https://git@github.com/eurocontrol-swim/swim-backend.git
+  - git+https://git@github.com/eurocontrol-swim/rest-client.git@f34cbc7b7d97e63d9c9cf48691cc448a88e43f7f
+  - git+https://git@github.com/eurocontrol-swim/broker-rest-client.git@0db3ebe7feac9735e228c2763a67186af270e165
+  - git+https://git@github.com/eurocontrol-swim/swim-backend.git@8a703f36f9dcc90e9bc71af07ab8e5bab41e4680
