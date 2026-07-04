@@ -287,6 +287,33 @@ to the below image:
 
 ![alt text](explorer.jpg "SWIM Explorer")
 
+##### Aircraft data source (OpenSky Network)
+
+`swim_adsb` sources aircraft data from the [OpenSky Network](https://opensky-network.org/). Since
+OpenSky removed anonymous access to the historical flights endpoints (and moved to OAuth2), the
+service supports two modes, selected with the `OPENSKY_MODE` environment variable:
+
+- **`anonymous`** (default) — uses only the public `/states/all` endpoint, so **no OpenSky account or
+  credentials are required**. Arrivals/departures are approximated from each aircraft's vertical rate
+  within an airport's bounding box (climbing → departures, otherwise → arrivals). Ideal when you only
+  need message flow (e.g. testing a client/gateway) and want to avoid any data-licensing concerns.
+  OpenSky's anonymous quota is small (~400 credits/day), so `ADSB.OPENSKY.STATES_TTL_IN_SEC` in
+  `services/swim_adsb/config.yml` defaults to 1200 s (states are cached and shared across topics).
+
+- **`authenticated`** — uses the real `/flights/arrival` and `/flights/departure` endpoints. Create a
+  free (non-commercial) OpenSky account, generate an API client, then export the credentials before
+  starting the platform:
+
+  ```shell
+  export OPENSKY_MODE=authenticated
+  export OPENSKY_CLIENT_ID=<your client id>
+  export OPENSKY_CLIENT_SECRET=<your client secret>
+  ./swim.sh start
+  ```
+
+  > Note: the OpenSky free tier is for non-commercial use. For commercial use contact OpenSky for a
+  > license.
+
 #### SWIM Subscription Manager
 Additionally, you may access the SWIM Subscription Manager OpenAPI specs site using the following link:
 [https://localhost/subscription-manager/api/1.0/ui/#/](https://localhost/subscription-manager/api/1.0/ui/#/). Notice

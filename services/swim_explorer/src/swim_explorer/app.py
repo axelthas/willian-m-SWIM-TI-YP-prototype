@@ -41,6 +41,11 @@ from swim_explorer.web_app.views import explorer_blueprint
 __author__ = "EUROCONTROL (SWIM)"
 
 
+from swim_proton.containers import PubSubContainer  # noqa: E402
+if not hasattr(PubSubContainer, 'is_running'):
+    PubSubContainer.is_running = PubSubContainer.thread_is_running
+
+
 def _get_config_path():
     current_dir = os.path.dirname(os.path.realpath(__file__))
     return os.path.join(current_dir, 'config.yml')

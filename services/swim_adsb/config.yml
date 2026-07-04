@@ -50,5 +50,18 @@ ADSB:
     Heathrow: "EGLL"
   INTERVAL_IN_SEC: 60
   TRAFFIC_TIMESPAN_IN_DAYS: 1
+  OPENSKY:
+    MODE: ${OPENSKY_MODE}                 # 'anonymous' (default) or 'authenticated'
+    STATES_TTL_IN_SEC: 1200               # anonymous refresh interval; keep < 400 credits/day
+    TOKEN_URL: "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token"
+    CLIENT_ID: ${OPENSKY_CLIENT_ID}       # only used in authenticated mode
+    CLIENT_SECRET: ${OPENSKY_CLIENT_SECRET}
+  CITIES_BBOX:                            # approx boxes around each airport (anonymous mode)
+    Brussels: {lamin: 50.4, lamax: 51.4, lomin: 3.9, lomax: 5.0}    # EBBR
+    Amsterdam: {lamin: 51.8, lamax: 52.8, lomin: 4.2, lomax: 5.3}   # EHAM
+    Paris: {lamin: 48.5, lamax: 49.5, lomin: 2.0, lomax: 3.1}       # LFPG
+    Berlin: {lamin: 51.9, lamax: 52.9, lomin: 13.0, lomax: 14.1}    # EDDB
+    Athens: {lamin: 37.4, lamax: 38.4, lomin: 23.4, lomax: 24.5}    # LGAV
+    Heathrow: {lamin: 51.0, lamax: 51.9, lomin: -0.9, lomax: 0.1}   # EGLL
 
 

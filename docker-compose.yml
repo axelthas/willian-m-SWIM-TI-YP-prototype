@@ -131,6 +131,11 @@ services:
     environment:
       - SWIM_ADSB_SM_USER=${SWIM_ADSB_SM_USER}
       - SWIM_ADSB_SM_PASS=${SWIM_ADSB_SM_PASS}
+      # OpenSky data source: anonymous by default (no account/license needed).
+      # For real arrivals/departures export OPENSKY_MODE=authenticated + client credentials.
+      - OPENSKY_MODE=${OPENSKY_MODE:-anonymous}
+      - OPENSKY_CLIENT_ID=${OPENSKY_CLIENT_ID:-}
+      - OPENSKY_CLIENT_SECRET=${OPENSKY_CLIENT_SECRET:-}
     volumes:
       - ./secrets/rabbitmq/client/:/secrets/broker/client
       - ./secrets/rabbitmq/ca_certificate.pem:/secrets/broker/ca_certificate.pem

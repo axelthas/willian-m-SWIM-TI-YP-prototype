@@ -37,22 +37,153 @@ from opensky_network_client.models import FlightConnection, StateVector
 from opensky_network_client.opensky_network import OpenskyNetworkClient
 from proton import Message
 
+from swim_adsb.adsb.opensky_auth import BearerAuth, TokenManager
+
 __author__ = "EUROCONTROL (SWIM)"
 
 _logger = logging.getLogger(__name__)
 
 AirTrafficDataType = Dict[str, Union[str, float, int]]
 
+MODE_ANONYMOUS = 'anonymous'
+MODE_AUTHENTICATED = 'authenticated'
+
+DEFAULT_STATES_TTL_IN_SEC = 1200
+UNKNOWN_AIRPORT = "Unknown airport"
+
+
+def _in_bbox(latitude: float, longitude: float, bbox: Dict[str, float]) -> bool:
+    """
+    Returns whether the given WGS84 coordinates fall inside the bounding box, expressed as a dict with
+    keys ``lamin``, ``lamax``, ``lomin``, ``lomax``.
+    """
+    return bbox['lamin'] <= latitude <= bbox['lamax'] and bbox['lomin'] <= longitude <= bbox['lomax']
+
 
 class AirTraffic:
-    def __init__(self, traffic_time_span_in_days):
+    def __init__(self, opensky_config: Dict[str, Any]):
         """
         Using the OpenSky Network API it tracks the flights from and to specific airports.
 
-        :param traffic_time_span_in_days:
+        Supports two modes, selected via ``opensky_config['OPENSKY']['MODE']``:
+
+        - ``anonymous`` (default): uses only the ``/states/all`` endpoint, which is available without
+          credentials. Arrivals/departures are approximated from the vertical rate of the aircraft
+          currently inside each airport's bounding box. No OpenSky account is required, which keeps the
+          setup free of licensing concerns.
+        - ``authenticated``: uses the historical ``/flights/arrival`` and ``/flights/departure``
+          endpoints (real arrivals/departures), which since 2026-03-18 require OAuth2
+          client-credentials authentication.
+
+        :param opensky_config: the ``ADSB`` configuration block (contains ``TRAFFIC_TIMESPAN_IN_DAYS``,
+                               ``CITIES``, ``CITIES_BBOX`` and the ``OPENSKY`` sub-block)
         """
-        self.traffic_time_span_in_days = traffic_time_span_in_days
+        self.traffic_time_span_in_days = opensky_config['TRAFFIC_TIMESPAN_IN_DAYS']
+
+        opensky = opensky_config.get('OPENSKY', {})
+        self.mode = (opensky.get('MODE') or MODE_ANONYMOUS).strip().lower()
+
+        # Map airport ICAO -> bounding box. The config keys bounding boxes by (readable) city name,
+        # while the topic handlers receive the airport ICAO code, so we translate here.
+        cities_bbox = opensky_config.get('CITIES_BBOX', {})
+        cities = opensky_config.get('CITIES', {})
+        self._bbox_by_icao = {
+            code: cities_bbox[city]
+            for city, code in cities.items()
+            if city in cities_bbox
+        }
+
         self.client = OpenskyNetworkClient.create('opensky-network.org', timeout=30)
+
+        # The pinned opensky-network-client hardcodes endpoint paths with a trailing slash
+        # (e.g. 'api/states/all/'), which the OpenSky API now answers with 404. Strip the trailing
+        # slash on the client instance so both modes work, without forking the dependency.
+        for _url_attr in ('_url_states', '_url_flights_arrival', '_url_flights_departure'):
+            setattr(self.client, _url_attr, getattr(self.client, _url_attr).rstrip('/'))
+
+        if self.mode == MODE_AUTHENTICATED:
+            token_manager = TokenManager(
+                token_url=opensky['TOKEN_URL'],
+                client_id=opensky['CLIENT_ID'],
+                client_secret=opensky['CLIENT_SECRET'],
+            )
+            # Inject the OAuth2 bearer token into the pinned client's underlying requests.Session
+            # without forking the dependency. `.auth` must be set AFTER the client is constructed,
+            # because rest_client's RequestHandler.__init__ overwrites `.auth` on the session.
+            self.client._request_handler._request_handler.auth = BearerAuth(token_manager)
+            _logger.info("OpenSky client configured in AUTHENTICATED mode (real arrivals/departures)")
+        else:
+            _logger.info("OpenSky client configured in ANONYMOUS mode (states-only heuristic)")
+
+        # Cached all-states fetch used by the anonymous mode. The TTL is long by default to stay under
+        # OpenSky's ~400 credits/day anonymous cap (one /states/all call costs up to 4 credits).
+        states_ttl = opensky.get('STATES_TTL_IN_SEC', DEFAULT_STATES_TTL_IN_SEC)
+        self._all_states_cached = cached(cache=TTLCache(maxsize=1, ttl=states_ttl))(self._fetch_all_states)
+
+    ##################
+    # ANONYMOUS MODE
+    ##################
+
+    def _fetch_all_states(self) -> List[StateVector]:
+        """
+        Returns the current list of aircraft states from ``/states/all`` (all aircraft). Errors are
+        logged and turned into an empty list so a transient OpenSky failure does not crash publishing.
+        """
+        try:
+            states = self.client.get_states()
+            return states.states or []
+        except Exception as e:
+            _logger.error("Failed to fetch states from OpenSky: %s", str(e))
+            return []
+
+    def _states_only_handler(self, airport: str, climbing: bool) -> List[AirTrafficDataType]:
+        """
+        Approximates arrivals/departures for an airport using only the live state vectors: aircraft
+        inside the airport's bounding box are classified by their vertical rate (climbing => departing,
+        otherwise => arriving).
+
+        :param airport: airport ICAO code
+        :param climbing: True to select climbing aircraft (departures), False for the rest (arrivals)
+        """
+        bbox = self._bbox_by_icao.get(airport)
+        states = self._all_states_cached()
+
+        data = []
+        for state in states:
+            if state.latitude is None or state.longitude is None:
+                continue
+
+            if bbox is not None and not _in_bbox(state.latitude, state.longitude, bbox):
+                continue
+
+            vertical_rate = state.vertical_rate_in_m_per_sec or 0.0
+            is_climbing = vertical_rate > 0
+
+            if climbing != is_climbing:
+                continue
+
+            data.append(self._state_to_flight_data(state, airport, climbing))
+
+        return data
+
+    @staticmethod
+    def _state_to_flight_data(state: StateVector, airport: str, climbing: bool) -> AirTrafficDataType:
+        """
+        Maps a live state vector to the frontend flight-data shape. In anonymous mode the real
+        origin/destination is unknown, so only the side implied by the airport is filled in.
+        """
+        return {
+            'icao24': state.icao24,
+            'lat': state.latitude,
+            'lng': state.longitude,
+            'from': airport if climbing else UNKNOWN_AIRPORT,
+            'to': UNKNOWN_AIRPORT if climbing else airport,
+            'last_contact': state.last_contact_in_sec
+        }
+
+    ######################
+    # AUTHENTICATED MODE
+    ######################
 
     @property
     def _days_span_in_timestamps(self) -> Tuple[int, int]:
@@ -127,41 +258,13 @@ class AirTraffic:
 
         return result
 
-    @cached(cache=TTLCache(maxsize=1024, ttl=30))
+    @cached(cache=TTLCache(maxsize=1024, ttl=60))
     def get_states_dict(self, context: Optional[Any] = None) -> Dict[str, StateVector]:
         """
         """
         states = self._get_states()
 
         return {state.icao24: state for state in states}
-
-    def arrivals_handler(self, airport: str, context: Optional[Any] = None) -> Message:
-        """
-        Is the callback that will be used to the arrival related topics
-        """
-        states_dict = self.get_states_dict()
-
-        data = self._flight_connection_handler(
-            airport,
-            states_dict=states_dict,
-            get_flight_connections_handler=self._arrivals_today_handler
-        )
-
-        return Message(body=json.dumps(data), content_type='application/json')
-
-    def departures_handler(self, airport: str, context: Optional[Any] = None) -> Message:
-        """
-        Is the callback that will be used to the departure related topics
-        """
-        states_dict = self.get_states_dict()
-
-        data = self._flight_connection_handler(
-            airport,
-            states_dict=states_dict,
-            get_flight_connections_handler=self._departures_today_handler
-        )
-
-        return Message(body=json.dumps(data), content_type='application/json')
 
     def _flight_connection_handler(
             self,
@@ -212,3 +315,37 @@ class AirTraffic:
             'to': to_airport,
             'last_contact': state.last_contact_in_sec
         }
+
+    ############
+    # HANDLERS
+    ############
+
+    def arrivals_handler(self, airport: str, context: Optional[Any] = None) -> Message:
+        """
+        Is the callback that will be used to the arrival related topics
+        """
+        if self.mode == MODE_AUTHENTICATED:
+            data = self._flight_connection_handler(
+                airport,
+                states_dict=self.get_states_dict(),
+                get_flight_connections_handler=self._arrivals_today_handler
+            )
+        else:
+            data = self._states_only_handler(airport, climbing=False)
+
+        return Message(body=json.dumps(data), content_type='application/json')
+
+    def departures_handler(self, airport: str, context: Optional[Any] = None) -> Message:
+        """
+        Is the callback that will be used to the departure related topics
+        """
+        if self.mode == MODE_AUTHENTICATED:
+            data = self._flight_connection_handler(
+                airport,
+                states_dict=self.get_states_dict(),
+                get_flight_connections_handler=self._departures_today_handler
+            )
+        else:
+            data = self._states_only_handler(airport, climbing=True)
+
+        return Message(body=json.dumps(data), content_type='application/json')
