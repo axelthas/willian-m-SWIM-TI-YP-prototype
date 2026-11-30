@@ -1,5 +1,3 @@
-version: "3.5"
-
 # TODO: pull images from docker hub
 
 
@@ -9,7 +7,6 @@ services:
     build:
       context: ./
       dockerfile: ./services/db/postgres/Dockerfile
-    container_name: postgres
     environment:
       - DB_NAME=smdb
       - POSTGRES_USER=${POSTGRES_USER}
@@ -18,7 +15,12 @@ services:
       - DB_PASS=${DB_PASS}
     volumes:
       - db-data:/var/lib/postgresql/data
-      - ./services/db/postgres/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d/
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/db/postgres/docker-entrypoint-initdb.d"
+        target: /docker-entrypoint-initdb.d
+        read_only: true
+        bind:
+          create_host_path: false
     command: postgres -c config_file=/etc/postgresql.conf
     healthcheck:
       # Check over TCP so the socket-only temp server during initdb does not
@@ -29,7 +31,8 @@ services:
       retries: 12
       start_period: 15s
     networks:
-      - backend
+      backend:
+        aliases: [postgres]
 
   broker:
     image: rabbitmq_amqp10
@@ -40,35 +43,38 @@ services:
       args:
         - BROKER_ADMIN_USER=${BROKER_ADMIN_USER}
         - BROKER_ADMIN_PASS=${BROKER_ADMIN_PASS}
-    container_name: rabbitmq
     ports:
-      - 15671:15671
-      - 5671:5671
+      - "127.0.0.1:${SWIM_RABBITMQ_MANAGEMENT_PORT:-15671}:15671"
+      - "127.0.0.1:${SWIM_AMQPS_PORT:-25671}:5671"
     volumes:
       - broker-data:/var/lib/rabbitmq
     networks:
-      - backend
+      backend:
+        aliases: [rabbitmq]
 
   web-server:
     image: swim-nginx
     build:
       context: ./
       dockerfile: ./services/web_server/nginx/Dockerfile
-    container_name: nginx
     ports:
-      - 80:8000
-      - 443:8443
+      - "127.0.0.1:${SWIM_HTTPS_PORT:-18443}:8443"
     volumes:
-      - ./services/web_server/nginx/conf.d/:/etc/nginx/conf.d/
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/web_server/nginx/conf.d"
+        target: /etc/nginx/conf.d
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       - subscription-manager
     networks:
-      - backend
+      backend:
+        aliases: [nginx]
 
   subscription-manager:
     image: subscription-manager
     build: ./services/subscription_manager/src
-    container_name: subscription_manager
     depends_on:
       db:
         condition: service_healthy
@@ -81,17 +87,32 @@ services:
       - BROKER_MGMT_USER=${BROKER_MGMT_USER}
       - BROKER_MGMT_PASS=${BROKER_MGMT_PASS}
     volumes:
-      - ./secrets/rabbitmq/ca_certificate.pem:/secrets/ca_certificate.pem
-      - ./services/subscription_manager/config.yml:/app/subscription_manager/_config.yml
-      - ./services/subscription_manager/entry.sh:/app/entry.sh
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/secrets/rabbitmq/ca_certificate.pem"
+        target: /secrets/ca_certificate.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/subscription_manager/config.yml"
+        target: /app/subscription_manager/_config.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/subscription_manager/entry.sh"
+        target: /app/entry.sh
+        read_only: true
+        bind:
+          create_host_path: false
     command: bash /app/entry.sh
     networks:
-      - backend
+      backend:
+        aliases: [subscription_manager]
 
   subscription-manager-provision:
     image: subscription-manager
     build: ./services/subscription_manager/src
-    container_name: subscription_manager_provision
     depends_on:
       broker:
         condition: service_started
@@ -114,9 +135,24 @@ services:
       - BROKER_ADMIN_USER=${BROKER_ADMIN_USER}
       - BROKER_ADMIN_PASS=${BROKER_ADMIN_PASS}
     volumes:
-      - ./secrets/rabbitmq/ca_certificate.pem:/secrets/ca_certificate.pem
-      - ./services/subscription_manager/provision/config.yml:/app/provision/_config.yml
-      - ./services/subscription_manager/provision/entry.sh:/app/entry.sh
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/secrets/rabbitmq/ca_certificate.pem"
+        target: /secrets/ca_certificate.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/subscription_manager/provision/config.yml"
+        target: /app/provision/_config.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/subscription_manager/provision/entry.sh"
+        target: /app/entry.sh
+        read_only: true
+        bind:
+          create_host_path: false
     command: bash entry.sh
     networks:
       - backend
@@ -124,7 +160,6 @@ services:
   swim-adsb:
     image: swim-adsb
     build: ./services/swim_adsb/src
-    container_name: swim_adsb
     depends_on:
       - subscription-manager
       - web-server
@@ -137,11 +172,36 @@ services:
       - OPENSKY_CLIENT_ID=${OPENSKY_CLIENT_ID:-}
       - OPENSKY_CLIENT_SECRET=${OPENSKY_CLIENT_SECRET:-}
     volumes:
-      - ./secrets/rabbitmq/client/:/secrets/broker/client
-      - ./secrets/rabbitmq/ca_certificate.pem:/secrets/broker/ca_certificate.pem
-      - ./secrets/nginx/ca_certificate.pem:/secrets/web_server/ca_certificate.pem
-      - ./services/swim_adsb/config.yml:/app/swim_adsb/_config.yml
-      - ./services/swim_adsb/entry.sh:/app/entry.sh
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/secrets/rabbitmq/client"
+        target: /secrets/broker/client
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/secrets/rabbitmq/ca_certificate.pem"
+        target: /secrets/broker/ca_certificate.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/secrets/nginx/ca_certificate.pem"
+        target: /secrets/web_server/ca_certificate.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/swim_adsb/config.yml"
+        target: /app/swim_adsb/_config.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/swim_adsb/entry.sh"
+        target: /app/entry.sh
+        read_only: true
+        bind:
+          create_host_path: false
     command: bash /app/entry.sh
     networks:
       - backend
@@ -150,7 +210,6 @@ services:
   swim-explorer:
     image: swim-explorer
     build: ./services/swim_explorer/src
-    container_name: swim_explorer
     depends_on:
       - subscription-manager
       - web-server
@@ -161,19 +220,45 @@ services:
       - SWIM_EXPLORER_SM_USER=${SWIM_EXPLORER_SM_USER}
       - SWIM_EXPLORER_SM_PASS=${SWIM_EXPLORER_SM_PASS}
     volumes:
-      - ./secrets/rabbitmq/client/:/secrets/broker/client
-      - ./secrets/rabbitmq/ca_certificate.pem:/secrets/broker/ca_certificate.pem
-      - ./secrets/nginx/ca_certificate.pem:/secrets/web_server/ca_certificate.pem
-      - ./services/swim_explorer/config.yml:/app/swim_explorer/_config.yml
-      - ./services/swim_explorer/entry.sh:/app/entry.sh
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/secrets/rabbitmq/client"
+        target: /secrets/broker/client
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/secrets/rabbitmq/ca_certificate.pem"
+        target: /secrets/broker/ca_certificate.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/secrets/nginx/ca_certificate.pem"
+        target: /secrets/web_server/ca_certificate.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/swim_explorer/config.yml"
+        target: /app/swim_explorer/_config.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/swim_explorer/entry.sh"
+        target: /app/entry.sh
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
-      - 3000:5000
+      - "127.0.0.1:${SWIM_EXPLORER_PORT:-13000}:5000"
     command: bash /app/entry.sh
     networks:
       - backend
 
 
 networks:
+  # Compose creates a separate bridge for each project. Keep egress for OpenSky.
   backend:
     driver: bridge
 

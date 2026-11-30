@@ -1,6 +1,7 @@
 #!/bin/bash
+# Build, provision, and manage the local SWIM Compose project.
 
-ROOT_DIR=${PWD}
+ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
 SERVICES_DIR=${ROOT_DIR}'/services'
 UTILS_DIR=${ROOT_DIR}'/utils'
 DOS2UNIX="${UTILS_DIR}/dos2unix.exe"
@@ -13,6 +14,33 @@ SWIM_EXPLORER_DIR=${SERVICES_DIR}"/swim_explorer"
 SWIM_EXPLORER_DIR_SRC=${SWIM_EXPLORER_DIR}"/src"
 SWIM_USER_CONFIG_DIR=${SERVICES_DIR}"/swim_user_config"
 SWIM_USER_CONFIG_DIR_SRC=${SWIM_USER_CONFIG_DIR}"/src"
+
+# Run Compose from the project directory and translate devcontainer bind mounts.
+compose() (
+  cd "$ROOT_DIR" || exit 1
+  if [[ -z ${SWIM_HOST_WORKSPACE:-} && -f /.dockerenv ]]; then
+    SWIM_HOST_WORKSPACE=$(host_workspace) || exit 1
+    if [[ -z $SWIM_HOST_WORKSPACE ]]; then
+      echo 'Cannot map the devcontainer workspace to the Docker host. Set SWIM_HOST_WORKSPACE to the absolute path on the Docker host.' >&2
+      exit 1
+    fi
+    export SWIM_HOST_WORKSPACE
+  fi
+  docker compose "$@"
+)
+
+# Find the exact repository mount in the current devcontainer's Docker metadata.
+host_workspace() {
+  local mounts source destination
+  mounts=$(docker inspect --type container "$(hostname)" \
+    --format '{{range .Mounts}}{{if eq .Type "bind"}}{{printf "%s\t%s\n" .Source .Destination}}{{end}}{{end}}') || return 1
+  while IFS=$'\t' read -r source destination; do
+    if [[ $destination == "$ROOT_DIR" ]]; then
+      printf '%s\n' "$source"
+      return 0
+    fi
+  done <<< "$mounts"
+}
 
 is_windows() {
   UNAME=$(uname)
@@ -51,68 +79,49 @@ user_config() {
 data_provision() {
   echo "Data provisioning to Subscription Manager..."
   echo -e "============================================\n"
-  docker compose run subscription-manager-provision
-  echo ""
+  compose run --rm subscription-manager-provision
 }
 
 start_services() {
   echo "Starting up SWIM..."
   echo -e "===================\n"
-  docker compose up -d web-server subscription-manager swim-adsb swim-explorer
-  echo ""
+  compose up -d web-server subscription-manager swim-adsb swim-explorer
 }
 
 stop_services_with_clean() {
   echo "Stopping SWIM..."
   echo -e "================\n"
-  docker compose down
-  echo ""
+  compose down
 }
 
 stop_services_with_purge() {
-  stop_services_with_clean &&
-  docker volume ls -q | grep swim-ti_yp_prototype | xargs -r docker volume rm
-
-  echo ""
+  compose down --volumes
 }
 
 
 stop_services() {
   echo "Stopping SWIM..."
   echo -e "================\n"
-  docker compose stop
-  echo ""
+  compose stop
 }
 
 build() {
-
-  echo "Removing old data..."
-  echo -e "==================\n"
-  # Remove existing volumes
-  docker volume ls -q | grep swimtiypprototype | xargs -r docker volume rm
 
   echo "Building images..."
   echo -e "==================\n"
   # build the base images upon which the swim services will depend on
   cd "${BASE_DIR}" || exit 1
 
-  docker build --no-cache --force-rm -t swim-base -f Dockerfile .
+  docker build --no-cache --force-rm -t swim-base -f Dockerfile . || return
 
-  docker build --no-cache --force-rm -t swim-base.conda -f Dockerfile.conda .
+  docker build --no-cache --force-rm -t swim-base.conda -f Dockerfile.conda . || return
 
   # Build the rest of the images
-  docker compose build --force-rm
-
-  cd "${ROOT_DIR}" || exit 1
-  echo ""
-
-  echo "Removing obsolete docker images..."
-  echo -e "==================================\n"
-  docker images | grep none | awk '{print $3}' | xargs -r docker rmi
+  compose build --force-rm
 }
 
 status() {
-  docker ps
+  compose ps -a
 }
 
 usage() {
@@ -120,13 +129,14 @@ usage() {
   echo "Commands:"
   echo "    user_config             Generates username/password for all the SWIM related users"
   echo "    user_config --prompt    Prompts for username/password for all the SWIM related users"
-  echo "    build                   Clones/updates the necessary git repositories and builds the involved docker images"
+  echo "    build                   Builds the SWIM images without removing project data"
   echo "    provision               Provisions the Subscription Manager with initial data (users)"
   echo "    start                   Starts up all the SWIM services"
   echo "    stop                    Stops all the services"
   echo "    stop --clean            Stops all the services and cleans up the containers"
   echo "    stop --purge            Stops all the services and cleans up the containers and the volumes"
-  echo "    status                  Displays the status of the running containers"
+  echo "    status                  Displays the status of the SWIM containers"
+  echo "    compose [ARGS...]       Runs Docker Compose for this SWIM project"
   echo ""
 }
 
@@ -185,6 +195,10 @@ case ${ACTION} in
     else
       user_config 0
     fi
+    ;;
+  compose)
+    shift
+    compose "$@"
     ;;
   help)
     usage
