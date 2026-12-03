@@ -103,8 +103,9 @@ def handle_sm_response(f):
 
 def preload_swim_subscriber(subscriber: SWIMSubscriber):
     """
-    Fetches the existing subscriptions and creates the necessary AMQP1.0 receivers on their queues
-    NOTE: to be used upon app initialization
+    Fetches the existing subscriptions and registers a message consumer on each of their queues.
+    The consumer creates the AMQP1.0 receivers when it connects to the broker.
+    NOTE: to be used upon app initialization, before the subscriber runs
     :param subscriber:
     """
     subscriptions = get_subscriptions()
@@ -114,10 +115,11 @@ def preload_swim_subscriber(subscriber: SWIMSubscriber):
         # keep the subscription id in memory
         cache.save_subscription(topic=subscription.topic.name, subscription=subscription)
 
-        subscriber.preload_queue_message_consumer(
-            queue=subscription.queue,
-            message_consumer=partial(swim_subscriber_message_consumer,
-                                     topic=subscription.topic.name)
+        # SWIMSubscriber.preload_queue_message_consumer passes `queue=` by keyword, but the pinned
+        # swim-qpid-proton names that parameter `endpoint`. Call the consumer with positional arguments.
+        subscriber.container.consumer.attach_message_consumer(
+            subscription.queue,
+            partial(swim_subscriber_message_consumer, topic=subscription.topic.name)
         )
 
         _logger.info(f'Added message_consumer for queue {subscription.queue}')

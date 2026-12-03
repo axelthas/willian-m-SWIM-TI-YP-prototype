@@ -253,6 +253,8 @@ services:
     ports:
       - "127.0.0.1:${SWIM_EXPLORER_PORT:-13000}:5000"
     command: bash /app/entry.sh
+    # Explorer exits when the Subscription Manager is not ready at startup.
+    restart: on-failure
     networks:
       - backend
 

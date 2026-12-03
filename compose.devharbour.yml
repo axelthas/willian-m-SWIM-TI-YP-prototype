@@ -1,0 +1,36 @@
+# Optional browser upstreams for DevHarbour Serve. The base stack must be running.
+services:
+  devharbour-web:
+    image: swim-nginx
+    ports:
+      - "127.0.0.1:${SWIM_DEVHARBOUR_SUBSCRIPTION_PORT:-18080}:8080"
+      - "127.0.0.1:${SWIM_DEVHARBOUR_EXPLORER_PORT:-18000}:8000"
+    volumes:
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/web_server/nginx/devharbour.conf.d"
+        target: /etc/nginx/conf.d
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - backend
+
+  devharbour-rabbitmq:
+    image: swim-nginx
+    ports:
+      - "127.0.0.1:${SWIM_DEVHARBOUR_RABBITMQ_PORT:-19001}:9001"
+    volumes:
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/services/web_server/nginx/devharbour-rabbitmq.conf.d"
+        target: /etc/nginx/conf.d
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${SWIM_HOST_WORKSPACE:-.}/secrets/rabbitmq/ca_certificate.pem"
+        target: /etc/nginx/rabbitmq-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - backend

@@ -62,9 +62,12 @@ app.config.update(app_config)
 # It is started in the background so it can be used later
 with app.app_context():
     app.swim_subscriber = SWIMSubscriber.create_from_config(_get_config_path())
-    app.swim_subscriber.run(threaded=True)
 
+    # Register the stored subscriptions before the broker thread starts. A failure then ends the
+    # process, instead of leaving the broker thread alive without a web server.
     preload_swim_subscriber(app.swim_subscriber)
+
+    app.swim_subscriber.run(threaded=True)
 
 if __name__ == '__main__':
     app.run(host="0.0.0.0", port=5000)

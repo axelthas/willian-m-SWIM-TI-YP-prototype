@@ -263,6 +263,35 @@ the Docker host. If a host port is in use, set its override in `.env` and run
 `./swim.sh start` again. Keep the same Compose project name to reuse the existing
 PostgreSQL and RabbitMQ volumes.
 
+### Optional: tailnet HTTPS with DevHarbour
+
+Keep the base stack running. Start the optional browser proxies:
+
+```bash
+./swim.sh compose -f docker-compose.yml -f compose.devharbour.yml up -d --no-deps --no-build devharbour-web devharbour-rabbitmq
+```
+
+Open each service from an authenticated DevHarbour session on the tailnet.
+With Tailscale Serve enabled, DevHarbour allocates an HTTPS URL when you open
+an eligible port. Use Serve, not Funnel.
+
+| App | DevHarbour service | Container port | Host HTTP port | Host port override |
+| --- | --- | --- | --- | --- |
+| SWIM Explorer | `devharbour-web` | `8000` | `18000` | `SWIM_DEVHARBOUR_EXPLORER_PORT` |
+| Subscription Manager | `devharbour-web` | `8080` | `18080` | `SWIM_DEVHARBOUR_SUBSCRIPTION_PORT` |
+| RabbitMQ Management | `devharbour-rabbitmq` | `9001` | `19001` | `SWIM_DEVHARBOUR_RABBITMQ_PORT` |
+
+The host HTTP ports bind only to `127.0.0.1`. The RabbitMQ proxy verifies TLS
+against the broker CA and does not change RabbitMQ users or passwords. Do not
+share broker access with untrusted operators if default credentials are enabled.
+The original endpoints, internal SWIM TLS, and RabbitMQ AMQPS are unchanged.
+
+To stop only the optional browser proxies:
+
+```bash
+./swim.sh compose -f docker-compose.yml -f compose.devharbour.yml stop devharbour-web devharbour-rabbitmq
+```
+
 ### Usage
 
 #### SWIM Explorer
