@@ -3,24 +3,11 @@
 
 var map = L.map('mapid');
 
-map.createPane('labels');
-
-// This pane is above markers but below popups
-map.getPane('labels').style.zIndex = 650;
-
-// Layers in this pane are non-interactive and do not obscure mouse/touch events
-map.getPane('labels').style.pointerEvents = 'none';
-
-
-var cartodbAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, &copy; <a href="http://cartodb.com/attributions">CartoDB</a>';
-
-var positron = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}.png', {
-    attribution: cartodbAttribution
-}).addTo(map);
-
-var positronLabels = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}.png', {
-    attribution: cartodbAttribution,
-    pane: 'labels'
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxNativeZoom: 19,
+    // Send the origin even when the DevHarbour gateway sets no-referrer.
+    referrerPolicy: 'strict-origin-when-cross-origin'
 }).addTo(map);
 
 map.setView({ lat: 47.040182144806664, lng: 9.667968750000002 }, 5);

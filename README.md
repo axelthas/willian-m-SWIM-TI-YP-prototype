@@ -281,6 +281,11 @@ an eligible port. Use Serve, not Funnel.
 | Subscription Manager | `devharbour-web` | `8080` | `18080` | `SWIM_DEVHARBOUR_SUBSCRIPTION_PORT` |
 | RabbitMQ Management | `devharbour-rabbitmq` | `9001` | `19001` | `SWIM_DEVHARBOUR_RABBITMQ_PORT` |
 
+To embed Subscription Manager, set `SWIM_DEVHARBOUR_FRAME_ORIGIN` in `.env` to
+the exact HTTPS origin of your DevHarbour dashboard (no path or trailing slash).
+Re-create `devharbour-web` with the command above after setting it. With no
+origin set, only Subscription Manager's own origin can embed it.
+
 The host HTTP ports bind only to `127.0.0.1`. The RabbitMQ proxy verifies TLS
 against the broker CA and does not change RabbitMQ users or passwords. Do not
 share broker access with untrusted operators if default credentials are enabled.
@@ -297,7 +302,8 @@ To stop only the optional browser proxies:
 #### SWIM Explorer
 As soon as the platform is up and running, you can point your browser to [http://localhost:13000](http://localhost:13000) in
 order to access SWIM Explorer and play around. You can subscribe, pause, resume or unsubscribe from topics like
-`arrivals.brussels` and see the real time position of the involved airplanes on the map. The interface will look similar
+`arrivals.brussels` and see the real time position of the involved airplanes on the map. Explorer uses public
+[OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/) for light interactive use. No tile API key is needed. The interface will look similar
 to the below image:
 
 
